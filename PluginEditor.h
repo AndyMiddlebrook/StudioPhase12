@@ -7,9 +7,11 @@
 // Phosphorescent green theme
 static const juce::Colour kPBg      { 0xff0a140a };  // very dark green-black
 static const juce::Colour kPGreen   { 0xff39ff14 };  // phosphorescent green
+static const juce::Colour kPYellow  { 0xfff5c842 };  // yellow lightning
 static const juce::Colour kPDim     { 0xff1a3a1a };  // dark green panel
 static const juce::Colour kPBorder  { 0xff1a3a1a };
 static const juce::Colour kPSteel   { 0xff7acc8a };  // muted green
+static const juce::Colour kPGreenDim { 0xff0a280a };
 
 //==============================================================================
 class GreenKnobLookAndFeel : public juce::LookAndFeel_V4
@@ -117,7 +119,8 @@ private:
 };
 
 //==============================================================================
-class StudioPhase12AudioProcessorEditor : public juce::AudioProcessorEditor
+class StudioPhase12AudioProcessorEditor : public juce::AudioProcessorEditor,
+                                           public juce::Timer
 {
 public:
     StudioPhase12AudioProcessorEditor (StudioPhase12AudioProcessor&);
@@ -165,6 +168,13 @@ private:
     void drawLightningBranch (juce::Graphics& g, float x1, float y1,
                               float angleDeg, float length, float thickness, int depth);
     void drawLightning (juce::Graphics& g);
+    void drawElectronicsBackground (juce::Graphics& g);
+    void timerCallback() override
+    {
+        circuitPulsePhase = std::fmod (circuitPulsePhase + 0.004f, 1.0f);
+        repaint();
+    }
+    float circuitPulsePhase = 0.0f;
     juce::Random rng { 44444LL };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StudioPhase12AudioProcessorEditor)

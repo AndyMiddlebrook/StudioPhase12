@@ -1,6 +1,83 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
+// PCB circuit trace data -- normalised x1,y1,x2,y2 pairs
+static const float kS12Traces[][4] =
+{
+    { 0.10f, 0.00f, 0.10f, 0.40f },
+    { 0.10f, 0.40f, 0.30f, 0.40f },
+    { 0.30f, 0.40f, 0.30f, 0.20f },
+    { 0.30f, 0.20f, 0.60f, 0.20f },
+    { 0.60f, 0.20f, 0.60f, 0.50f },
+    { 0.60f, 0.50f, 0.90f, 0.50f },
+    { 0.90f, 0.50f, 0.90f, 0.80f },
+    { 0.90f, 0.80f, 0.70f, 0.80f },
+    { 0.70f, 0.80f, 0.70f, 0.60f },
+    { 0.70f, 0.60f, 0.45f, 0.60f },
+    { 0.45f, 0.60f, 0.45f, 0.90f },
+    { 0.20f, 0.00f, 0.20f, 0.15f },
+    { 0.20f, 0.15f, 0.50f, 0.15f },
+    { 0.50f, 0.15f, 0.50f, 0.35f },
+    { 0.80f, 0.00f, 0.80f, 0.30f },
+    { 0.80f, 0.30f, 0.65f, 0.30f },
+    { 0.00f, 0.65f, 0.15f, 0.65f },
+    { 0.15f, 0.65f, 0.15f, 0.85f },
+    { 0.35f, 0.70f, 0.35f, 0.90f },
+    { 0.55f, 0.04f, 0.55f, 0.14f },
+    { 0.75f, 0.45f, 0.75f, 0.65f },
+    { 0.05f, 0.30f, 0.10f, 0.30f },
+    { 0.40f, 0.90f, 0.60f, 0.90f },
+};
+static constexpr int kS12NumTraces = 23;
+
+void StudioPhase12AudioProcessorEditor::drawElectronicsBackground (juce::Graphics& g)
+{
+    auto bounds = getLocalBounds().toFloat();
+    float W = bounds.getWidth(), H = bounds.getHeight();
+
+    g.setColour (kPGreenDim.brighter (0.6f));
+    for (int i = 0; i < kS12NumTraces; ++i)
+        g.drawLine (kS12Traces[i][0]*W, kS12Traces[i][1]*H,
+                    kS12Traces[i][2]*W, kS12Traces[i][3]*H, 1.0f);
+
+    g.setColour (kPGreen.withAlpha (0.18f));
+    for (int i = 0; i < kS12NumTraces; ++i)
+    {
+        g.fillEllipse (kS12Traces[i][0]*W - 2.0f, kS12Traces[i][1]*H - 2.0f, 4.0f, 4.0f);
+        g.fillEllipse (kS12Traces[i][2]*W - 2.0f, kS12Traces[i][3]*H - 2.0f, 4.0f, 4.0f);
+    }
+
+    g.setColour (kPGreen.withAlpha (0.13f));
+    auto drawR = [&] (float cx, float cy) { g.drawRect (cx-9.0f, cy-4.0f, 18.0f, 8.0f, 1.0f); };
+    auto drawC = [&] (float cx, float cy)
+    {
+        g.drawLine (cx-5.0f, cy-7.0f, cx-5.0f, cy+7.0f, 1.5f);
+        g.drawLine (cx+5.0f, cy-7.0f, cx+5.0f, cy+7.0f, 1.5f);
+    };
+    drawR (W*0.20f, H*0.12f);
+    drawR (W*0.85f, H*0.55f);
+    drawC (W*0.60f, H*0.35f);
+    drawC (W*0.30f, H*0.55f);
+    drawR (W*0.50f, H*0.09f);
+    drawC (W*0.70f, H*0.72f);
+
+    float phase = circuitPulsePhase;
+    for (int i = 0; i < kS12NumTraces; ++i)
+    {
+        float offset = std::fmod (phase + (float)i * (1.0f / kS12NumTraces), 1.0f);
+        float x1 = kS12Traces[i][0]*W, y1 = kS12Traces[i][1]*H;
+        float x2 = kS12Traces[i][2]*W, y2 = kS12Traces[i][3]*H;
+        float px = x1 + (x2-x1)*offset, py = y1 + (y2-y1)*offset;
+        g.setColour (kPGreen.withAlpha (0.08f));
+        g.fillEllipse (px-9.0f, py-9.0f, 18.0f, 18.0f);
+        g.setColour (kPGreen.withAlpha (0.55f));
+        g.fillEllipse (px-2.5f, py-2.5f, 5.0f, 5.0f);
+        float trailEnd = std::max (0.0f, offset - 0.10f);
+        g.setColour (kPGreen.withAlpha (0.12f));
+        g.drawLine (x1+(x2-x1)*trailEnd, y1+(y2-y1)*trailEnd, px, py, 2.0f);
+    }
+}
+
 //==============================================================================
 void StudioPhase12AudioProcessorEditor::drawLightningBranch (
     juce::Graphics& g, float x1, float y1,
@@ -218,6 +295,7 @@ StudioPhase12AudioProcessorEditor::StudioPhase12AudioProcessorEditor (StudioPhas
     mixValue      .setText (juce::String ((int) mixSlider.getValue()),         juce::dontSendNotification);
 
     setSize (500, 500);
+    startTimerHz (30);
 }
 
 StudioPhase12AudioProcessorEditor::~StudioPhase12AudioProcessorEditor()
@@ -234,7 +312,7 @@ StudioPhase12AudioProcessorEditor::~StudioPhase12AudioProcessorEditor()
 void StudioPhase12AudioProcessorEditor::paint (juce::Graphics& g)
 {
     g.fillAll (kPBg);
-
+    drawElectronicsBackground (g);
     drawLightning (g);
 
     // Emoji circle
@@ -298,8 +376,8 @@ void StudioPhase12AudioProcessorEditor::resized()
     bypassLabel .setBounds (420, bypassY + 42, 60, 16);
 
     // Preset selector
-    presetLabel.setBounds (10, getHeight() - 52, 60, 14);
-    presetBox  .setBounds (10, getHeight() - 36, 300, 28);
+    presetLabel.setBounds (10, getHeight() - 72, 60, 14);
+    presetBox  .setBounds (10, getHeight() - 56, 300, 28);
 
     // Footer
     footerLabel.setBounds (0, getHeight() - 16, 500, 16);
